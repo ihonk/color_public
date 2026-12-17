@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>碾压与音效 · 对照室</title>
+<style>
+body{background:#23253f;color:#fff9e7;font:16px system-ui;max-width:600px;margin:auto;padding:20px}
+img,video,audio{width:100%;border-radius:16px}h2,a{color:#80f9de}p{margin-bottom:6px}
+</style>
+<a href="../../play.html">← 试玩室</a>
+<h2>耳机试听</h2>先调低音量。素材使用相同数字增益导出，保留响度差异。
+<section></section>
+<h2>从接触到破裂</h2>
+<video src="roll.mp4" muted playsinline loop controls></video>
+<p>每帧相隔约 16.7 毫秒，从左到右逐行阅读。</p>
+<img src="sequence.png" alt="压缩、眯眼、薄片与同色液滴">
+<h2>三指同时发射</h2><img src="no-preference.png" alt="三个色段标识重合光束">
+<script>
+document.querySelector('section').innerHTML=Object.entries({classic:'原版单消',single:'新版单消',five:'五消',ten:'十消',fifteen:'十五消',triple:'三束交错',full:'吸收与满能'}).map(([file,title])=>'<p>'+title+'</p><audio controls preload="none" src="'+file+'.wav"></audio>').join('');
+document.addEventListener('play',e=>{for(const player of document.querySelectorAll('audio'))if(player!==e.target)player.pause()},true);
+</script></html>
