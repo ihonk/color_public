@@ -994,7 +994,7 @@ const keys=PALETTE.map(([name,color,shine,shade],i)=>{
 });
 const board=$('board'),ctx=board.getContext('2d');
 ctx.scale(2,2);
-const params=new URLSearchParams('preset=C3');
+const params=new URLSearchParams('preset=C3&jelly=2&j=B&release=1');
 const j2=params.get('jelly')==='2',s2=params.get('sfx')==='2';
 const jelly=j2||params.get('jelly')==='1',sfx=s2||params.get('sfx')==='1';
 const style2=['A','B','C'].indexOf(params.get('j'))+1||2;
@@ -1120,7 +1120,11 @@ const result=params.get('result')==='1';
 const group=(opening?'opening':'control')+(result?'.result':'')+(game.buffer?'.buffer':'');
 const repeat=opening&&params.get('repeat')==='1';
 const variant=demo?'demo':game.cfg.seeded?'lab.'+JSON.stringify(game.cfg)+[game.multi,jelly,j2,style2,sfx,s2,voice2]:[game.multi,jelly&&'jelly',sfx&&'sfx'].filter(Boolean).join('.');
-const bestKey=(variant?variant+'.':'')+(opening?'best.'+group+(repeat?'.test':'')+(game.choice||''):
+// Keep the original public C3 records across presentation changes.
+const recordVariant=params.get('release')==='1'&&game.cfg.trial==='C3'
+  ? 'lab.'+JSON.stringify(game.cfg)+[game.multi,false,false,2,false,false,'C']
+  : variant;
+const bestKey=(recordVariant?recordVariant+'.':'')+(opening?'best.'+group+(repeat?'.test':'')+(game.choice||''):
   game.board||game.choice?'best.choice.'+(game.board||'endless')+'.'+(game.choice||'control'):'best.paired');
 let elapsed=0, particles=[],texts=[],pops=[],waves=[];
 let flash=0,shake=0,freeze=0,chargeGlow=0,bolt=0;
