@@ -1528,6 +1528,32 @@ function hush(){
   for(const o of voices){o.disconnect();o.stop()}
   voices.clear();lastPop=lastGem=-1;
 }
+// Fixed noise source for air and shell transients. Never advance the board RNG.
+let airBuffer;
+function air(t,from,to,len,amp){
+  if(!sound||!audio||!master||voices.size>=14)return;
+  if(!airBuffer||airBuffer.sampleRate!==audio.sampleRate){
+    airBuffer=audio.createBuffer(1,Math.ceil(audio.sampleRate*.16),audio.sampleRate);
+    const data=airBuffer.getChannelData(0);
+    let seed=71;
+    for(let i=0;i<data.length;i++){
+      seed=Math.imul(seed,1664525)+1013904223|0;
+      data[i]=seed/2147483648;
+    }
+  }
+  const o=audio.createBufferSource(),band=audio.createBiquadFilter(),g=audio.createGain();
+  o.buffer=airBuffer;
+  band.type='bandpass';band.Q.value=1.2;
+  band.frequency.setValueAtTime(from,t);
+  band.frequency.exponentialRampToValueAtTime(to,t+len*.6);
+  g.gain.setValueAtTime(.0001,t);
+  g.gain.linearRampToValueAtTime(amp,t+.002);
+  g.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(band).connect(g).connect(master);
+  voices.add(o);peakVoices=Math.max(peakVoices,voices.size);
+  o.onended=()=>{voices.delete(o);o.disconnect();band.disconnect();g.disconnect()};
+  o.start(t);o.stop(t+len+.002);
+}
 function note(hz,end,t,len,amp,type='sine',priority=false,attack=.005){
   if(!audio||!master||!sound)return;
   if(voices.size>=(priority?20:14)){
@@ -1552,28 +1578,39 @@ function note(hz,end,t,len,amp,type='sine',priority=false,attack=.005){
   o.onended=()=>{voices.delete(o);o.disconnect();g.disconnect()};
   o.start(t);o.stop(t+len+.005);
 }
-const ladder=[330,392,440,494,523,587,659,784,880,988,1046,1175];
+const ladder=[523,587,659,784,880,988,1047,1175,1319];
 function contact(){
-  if(!audio||!sound||audio.currentTime-lastContact<.055)return;
+  if(!audio||!sound||audio.currentTime-lastContact<.07)return;
   lastContact=audio.currentTime;
-  note(310,126,lastContact,.079,.068,'triangle');
+  air(lastContact,1400,820,.045,.046);
 }
 function playBeat(chain,accent){
   if(!audio||!sound)return;
   const t=audio.currentTime;
   if(accent&&t-lastAccent>=.09){
     lastAccent=t;
-    const root=accent>=15?523:accent>=10?440:accent>=7?392:330;
-    note(root,root,t,.29,.116,'sine',true);
-    note(root*1.5,root*1.5,t+.024,.26,.079,'sine',true);
-    if(accent>=10)note(root*2,root*2,t+.048,.31,.055,'sine',true);
+    const root=accent>=15?784:accent>=10?659:accent>=7?587:523;
+    note(root,root,t,.154,.065,'sine',true,.002);
+    note(root*1.5,root*1.5,t+.035,.18,.053,'sine',true,.002);
+    if(accent>=10)note(root*2,root*2,t+.071,.193,.037,'sine',true,.002);
   }
   if(!chain||t-lastPop<.045)return;
   lastPop=t;
-  const f=ladder[Math.min(chain,ladder.length)-1];
-  note(f*.84,f,t,.174,accent ? .065 : .118,'sine',true);
-  note(184,81,t,.045,.073,'grain');
-  if(!accent&&chain%3===1)note(f*1.5,f*1.5,t+.008,.105,.041);
+  // A brief elastic onset followed by a stable pitch. Alternate upper steps on long runs.
+  const f=ladder[chain<=9?chain-1:6+(chain-10)%3];
+  const level=chain>=7 ? .78 : 1;
+  air(t,3800,1750,.032,.109*level);
+  note(f*.72,f,t,.038,.065*level,'sine',false,.001);
+  note(f,f,t+.006,.147,(accent ? .038 : .076)*level,'sine',true,.002);
+  if(!accent&&chain<7&&chain%3===1)note(f*2.02,f*2,t+.009,.065,.021,'sine',false,.001);
+}
+function chainBurst(depth,delay){
+  if(!audio||!sound)return;
+  const t=audio.currentTime+delay;
+  const f=[392,523,659,784,988,1175,1319][Math.min(6,depth-1)];
+  air(t,2700,680,.109,.16);
+  note(f*1.6,f,t,.087,.071,'triangle',true,.002);
+  note(f,f,t+.012,.163,.063,'sine',true,.002);
 }
 function pluck(chain,speed,gained){
   if(!audio||!sound)return;
@@ -1736,7 +1773,10 @@ function consume(){
           chargeGlow=.13;
           try{navigator.vibrate?.(9)}catch{}
         }
-        if(s2&&audio){
+        if(s3&&audio){
+          air(audio.currentTime,900,4200,.139,.105);
+          note(hz*1.65,hz*3,audio.currentTime,.099,.038);
+        }else if(s2&&audio){
           note(880,430,audio.currentTime,.043,.074,'grain');
           note(hz*.71,hz*2,audio.currentTime+.01,.143,.119,'triangle');
           if(game.stock)note(310,165,audio.currentTime,.09,.06);
@@ -1765,9 +1805,10 @@ function consume(){
       case 'bomb':{
         const depth=e.depth,delay=Math.min(depth-1,6)*.085;
         if(motion)waves.push({x:e.x,y:e.y,age:-delay});
-        if(!sounded.has(depth)){
+        if(!sounded.has(depth)&&(!s3||depth<=7)){
           sounded.add(depth);
-          melody([145+35*(depth-1),85],.09,.075,delay);
+          if(s3)chainBurst(depth,delay);
+          else melody([145+35*(depth-1),85],.09,.075,delay);
         }
         if(depth>1){
           label(depth+' 连爆',Math.max(46,Math.min(W-46,e.x)),Math.max(55,e.y-22),20,'#ffcc66',.85);
@@ -1823,7 +1864,7 @@ function consume(){
           for(const y of [80,220,360])spray(W/2,y,32,610);
         }
         melody([392,523,659,784,1047],.12);label('闪电清屏！',W/2,198,36,'#ffe751',1);break;
-      case 'heartbeat':melody([105,82],.15,.085);break;
+      case 'heartbeat':if(!s3)melody([105,82],.15,.085);break;
       case 'danger':
         label('最后机会！',W/2,164,26,'#fff1a4',.55);
         break;
