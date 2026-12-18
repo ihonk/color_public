@@ -1013,9 +1013,9 @@ if(game.cfg.seeded||params.has('hub')){
   const link=document.createElement('a');link.href='play.html';link.target='_top';
   link.textContent='‹ 试玩 '+(params.get('preset')||params.get('multi')||(game.stock?'储备':j2?'J2':s2?'音效':'对照')).slice(0,3);
   if(params.get('ramp')==='0')link.textContent='‹ 平缓 B';
-  const title=document.createElement('span');title.textContent='C3';rack.append(title);
+  if(!params.has('release'))rack.append(link);
   if(game.stock){
-    rack.append('发射');
+    if(!params.has('release'))rack.append('发射');
     for(let i=0;i<3;i++)rack.append(document.createElement('i'));
     $('ready').querySelector('.tip').textContent='每发消耗一球 · 每 '+game.stock.period+' 秒恢复一球';
   }
@@ -1027,7 +1027,7 @@ function displayStock(){
   pad.classList.toggle('depleted',r.left===0);
   if(!r.left)pad.style.setProperty('--refill',100*progress+'%');
   rack.classList.toggle('empty',!r.left);
-  [...rack.children].slice(1).forEach((orb,i)=>{
+  rack.querySelectorAll('i').forEach((orb,i)=>{
     const charged=i<r.left;
     if(motion&&orb.dataset.on!=null&&orb.dataset.on!==String(charged))
       orb.animate([{transform:charged?'scale(1.42)':'scale(.55)'},{transform:'none'}],190);
