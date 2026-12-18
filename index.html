@@ -1520,10 +1520,10 @@ if(params.has('debug')){
 const voices=new Set();
 let lastPop=-1,lastGem=-1;
 // Clear pending visual cues too when muting, pausing or leaving a round.
-let audioEpoch=0,lastContact=-1,lastAccent=-1;
+let audioEpoch=0,lastContact=-1,lastAccent=-1,lastTone=-1;
 function hush(){
   audioEpoch++;
-  lastContact=lastAccent=-1;
+  lastContact=lastAccent=lastTone=-1;
   if(!sfx&&!params.has('debug'))return;
   for(const o of voices){o.disconnect();o.stop()}
   voices.clear();lastPop=lastGem=-1;
@@ -1596,13 +1596,33 @@ function playBeat(chain,accent){
   }
   if(!chain||t-lastPop<.045)return;
   lastPop=t;
-  // A brief elastic onset followed by a stable pitch. Alternate upper steps on long runs.
-  const f=ladder[chain<=9?chain-1:6+(chain-10)%3];
+  // Keep the crack on quick hits. Leave room between sustained pitches.
+  const f=ladder[Math.min(chain,ladder.length)-1];
   const level=chain>=7 ? .78 : 1;
-  air(t,3800,1750,.032,.109*level);
-  note(f*.72,f,t,.038,.065*level,'sine',false,.001);
-  note(f,f,t+.006,.147,(accent ? .038 : .076)*level,'sine',true,.002);
-  if(!accent&&chain<7&&chain%3===1)note(f*2.02,f*2,t+.009,.065,.021,'sine',false,.001);
+  const short=accent||t-lastTone<.108||t-lastAccent<.1;
+  air(t,4300,1650,.039,(short ? .19 : .148)*level);
+  if(short){
+    note(560,1190,t,.028,.052*level,'sine',false,.001);
+    return;
+  }
+  note(f*.72,f*1.14,t,.043,.074*level,'sine',false,.001);
+  lastTone=t;
+  note(f,f,t+.006,.115,.065*level,'sine',true,.002);
+  if(chain<7&&chain%3===1)note(f*2.02,f*2,t+.009,.065,.021,'sine',false,.001);
+}
+function lightning(){
+  // Retire delayed squeeze sounds while keeping their visual releases.
+  audioEpoch++;
+  if(!audio||!sound)return;
+  const t=audio.currentTime;
+  air(t,5100,960,.145,.24);
+  air(t+.046,1250,6200,.108,.126);
+  note(440,1320,t,.135,.078,'sine',true,.002);
+  // A bright open chord, then a spaced octave sparkle.
+  for(const [f,delay,len,amp] of [[523,.082,.43,.079],[784,.092,.39,.062],
+      [1047,.102,.48,.067],[1319,.228,.38,.054],[2093,.369,.47,.035]]){
+    note(f,f,t+delay,len,amp,'sine',true,.003);
+  }
 }
 function chainBurst(depth,delay){
   if(!audio||!sound)return;
@@ -1762,6 +1782,7 @@ function syncCooldown(){
 }
 function consume(){
   let instantBeat=0,finish=0;
+  const clearing=s3&&game.events.some(e=>e.type==='blast');
   const sounded=new Set();
   for(const e of game.events){
     if(e.type!=='end')lastCue=e.type;
@@ -1853,7 +1874,13 @@ function consume(){
         }
         break;
       }
-      case 'charged':sfx?chord([523,659,784,1046]):melody([659,784,988]);label('闪电已就绪',W/2,394,23,'#ffdc5d',1.2);break;
+      case 'charged':
+        if(!clearing){
+          if(s3)note(1047,1047,audio?.currentTime,.21,.04);
+          else if(sfx)chord([523,659,784,1046]);
+          else melody([659,784,988]);
+        }
+        label('闪电已就绪',W/2,394,23,'#ffdc5d',1.2);break;
       case 'thaw':label('解冻',e.x,Math.max(32,e.y),19,'#aafaff',.62);melody([1047,1319]);break;
       case 'level':
         if(e.value===3)label('冰块需要命中两次',W/2,198,23,'#b5f3ff',2.5);
@@ -1863,7 +1890,9 @@ function consume(){
           bolt=.3;flash=.27;impact();
           for(const y of [80,220,360])spray(W/2,y,32,610);
         }
-        melody([392,523,659,784,1047],.12);label('闪电清屏！',W/2,198,36,'#ffe751',1);break;
+        if(s3)lightning();
+        else melody([392,523,659,784,1047],.12);
+        label('闪电清屏！',W/2,198,36,'#ffe751',1);break;
       case 'heartbeat':if(!s3)melody([105,82],.15,.085);break;
       case 'danger':
         label('最后机会！',W/2,164,26,'#fff1a4',.55);
@@ -1872,7 +1901,7 @@ function consume(){
         texts=texts.filter(t=>t.text!=='最后机会！');
         label('极限救场！ +100',W/2,104,30,'#fff1a4',1.25);
         label(guided?(game.stats.lastSecond==='blast'?'闪电解围':'光束解围'):'LAST SECOND!',W/2,136,19,'#94ffe2',1.25);
-        melody([659,880,988,1319],.12,.075,.1);
+        if(!clearing)melody([659,880,988,1319],.12,.075,.1);
         break;
       case 'over':
         hush();clearFlow();
@@ -1884,7 +1913,7 @@ function consume(){
     }
   }
 
-  if((instantBeat||finish)&&game.state==='playing')playBeat(instantBeat,finish);
+  if(!clearing&&(instantBeat||finish)&&game.state==='playing')playBeat(instantBeat,finish);
   if(jelly&&particles.length>144)particles.splice(0,particles.length-144);
   game.events.length=0;sync();
 }
