@@ -13,6 +13,7 @@ a:first-child{background:#ffdc68}small{display:block;font-weight:500;margin-top:
 <label><input type="checkbox"> 本地记录操作（pace）</label>
 <details><summary>调参 · 自定义联合版</summary><form></form><div id="custom"></div></details>
 <h3>首分钟实验 · 共享储备 0.8 秒 · 经典视听</h3><div id="minute"></div>
+<h3>连爆预判 · C3 同盘 · 金框标范围，细线连炸弹</h3><div id="guide"></div>
 <h3>玩法对照</h3><div id="new"></div>
 <h3>上一轮 · 历史对照</h3><nav></nav>
 <a href="Doc/media/index.html">上一轮素材</a>
@@ -33,7 +34,8 @@ function update(){
  }
  cards('#main',[['▶ 推荐试玩 · B','三球串行恢复 0.7 秒 · 软弹碾压 · 果冻旋律','preset=B&'+av],['经典原版','单束 · 原速度 · 原声音','']]);
  cards('#custom',[['开始自定义试玩','三球 + 节奏 + 视听','preset=B&'+av+'&'+q]]);
- cards('#minute',[['原 C','原供给与节奏','preset=C'],['C1 · 加密','前 15 秒新行多一块','preset=C1'],['C2 · 潮汐','两轮加速与回落','preset=C2'],['C3 · 组合','开局加密 + 两轮潮汐','preset=C3']]);
+ cards('#minute',[['原 C','原供给与节奏','preset=C'],['C1 · 加密','前 15 秒新行多一块','preset=C1'],['C2 · 潮汐','两轮加速与回落','preset=C2'],['C3 · 组合','开局加密 + 两轮潮汐','preset=C3'],['C4 · 第二波','41 秒加压，47 秒回落','preset=C4']]);
+ cards('#guide',['off','range','link','both'].map((v,i)=>[['无提示','淡范围','弱连接','范围 + 连接'][i],'固定种子 57 · 共享 0.8 秒','preset=C3&seed=57&guide='+v]));
  cards('#new',[...['A','B','C'].map((v,i)=>['玩法 '+v,['宽松 · 0.6 秒','均衡 · 0.7 秒','紧凑 · 0.8 秒'][i]+' · 经典视听','preset='+v]),
  ['平缓 B','取消中段加压 · 完整视听','preset=B&ramp=0&'+av],['仅共享储备','三球 · 原供给','reserve=1'],['仅供给与节奏','单束 · 26 秒周期','supply=1&rhythm=1'],['仅果冻 2.0','明显形变 B','jelly=2'],['仅音效 2.0','旋律 C','sfx=2']]);
  cards('nav',[...'BFGACDE'.split('').map(v=>['多光线 '+v,'独立冷却 · 上轮联合版','multi='+v+'&jelly=1&sfx=1']),['仅旧碾压','J1','jelly=1'],['仅旧音效','SFX1','sfx=1']]);
