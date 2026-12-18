@@ -994,10 +994,12 @@ const keys=PALETTE.map(([name,color,shine,shade],i)=>{
 });
 const board=$('board'),ctx=board.getContext('2d');
 ctx.scale(2,2);
-const params=new URLSearchParams('preset=C3&jelly=2&j=B&release=1');
+const params=new URLSearchParams('preset=C3&jelly=2&j=B&press=1&release=1');
 const j2=params.get('jelly')==='2',s2=params.get('sfx')==='2';
 const jelly=j2||params.get('jelly')==='1',sfx=s2||params.get('sfx')==='1';
 const style2=['A','B','C'].indexOf(params.get('j'))+1||2;
+const firmPress=j2&&params.get('press')==='1';
+const pressHold=firmPress?.075:0;
 const recoil=[0,.026,.060,.076][style2];
 const voice2=['A','B','C'].includes(params.get('tone'))?params.get('tone'):'C';
 const game=new GameLogic(true,params.get('buffer')==='1',{
@@ -1165,7 +1167,7 @@ function pressure(c,color,x,top,p){
   c.fillStyle=skin;c.fill();c.strokeStyle='#231942';c.lineWidth=1.6;c.stroke();
   if(j2){
     oval(c,0,h*.79,21+p*6,h*.17,'#fffbfb55');
-    if(p>.8)oval(c,0,h*.42,26,2,'#ffffffde');
+    if(!firmPress&&p>.8)oval(c,0,h*.42,26,2,'#ffffffde');
   }
   oval(c,-11,h*.17,8+p*8,1.3,'#ffffffcf');
   oval(c,12,h*.82,9,1,shine);
@@ -1224,7 +1226,7 @@ function fxStep(dt){
   pops=pops.filter(p=>{
     p.age+=dt;
     if(p.roll){
-      if(p.age<p.roll+(j2?recoil:.024))return true;
+      if(p.age<p.roll+pressHold+(j2?recoil:.024))return true;
       rupture(p);return false;
     }
     if(p.age<.09)return true;
@@ -1303,8 +1305,8 @@ function draw(){
   for(let x=12;x<W-12;x+=20)box(c,x,LIMIT,11,danger?5:3,1.5,hue);
   for(const row of game.rows)for(const b of row.blocks){
     const blink=motion&&((elapsed+b.col*.33+b.color*.56)%4.7)<.11;
-    const touching=jelly&&motion&&!b.ice&&game.beams.find(v=>v.color===b.color&&!v.seen.has(row)&&v.y>=row.y+19&&v.y<row.y+(j2?37+style2*24:37));
-    if(j2&&touching&&touching.y>row.y+37){
+    const touching=jelly&&motion&&!b.ice&&game.beams.find(v=>v.color===b.color&&!v.seen.has(row)&&v.y>=row.y+19&&v.y<row.y+(j2&&!firmPress?37+style2*24:37));
+    if(j2&&!firmPress&&touching&&touching.y>row.y+37){
       const a=(1-(touching.y-row.y-37)/(style2*24));
       const stretch=7*Math.sin(a*Math.PI);
       c.drawImage(sprites[b.color][1],b.col*CW+stretch,row.y-stretch,CW-2*stretch,CH+stretch);
@@ -1326,6 +1328,7 @@ function draw(){
   if(guided&&guide!=='off')drawGuide(c,game.rows);
   for(const p of pops){
     if(p.roll){
+      if(firmPress)continue; // Draw above the roller.
       const bounce=j2&&p.age>p.roll;
       const squeeze=bounce?1-.64*Math.pow((p.age-p.roll)/recoil,2):Math.min(1,.6+.4*p.age/p.roll);
       pressure(c,p.color,p.x,p.y-19,squeeze);continue;
@@ -1384,6 +1387,14 @@ function draw(){
       const x=(k*83+elapsed*61)%W,y=beam.y+((k*31+elapsed*87)%40);
       oval(c,x,y,1.8,1.8,light);
     }
+  }
+  // Keep the flattened face visible even under a full-width combo roller.
+  if(firmPress)for(const p of pops){
+    if(!p.roll)continue;
+    const push=Math.min(1,p.age/p.roll);
+    const release=Math.max(0,(p.age-p.roll-pressHold)/recoil);
+    const deformation=.6+.22*push-.78*release*release;
+    pressure(c,p.color,p.x,p.y-19,deformation);
   }
   for(const d of drops){
     c.globalAlpha=(1-d.age/d.life)*(d.y>370?.36:1);
