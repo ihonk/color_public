@@ -994,9 +994,10 @@ const keys=PALETTE.map(([name,color,shine,shade],i)=>{
 });
 const board=$('board'),ctx=board.getContext('2d');
 ctx.scale(2,2);
-const params=new URLSearchParams('preset=C3&jelly=2&j=B&press=1&release=1');
+const params=new URLSearchParams('preset=C3&jelly=2&j=B&press=1&sfx=3&release=1');
 const j2=params.get('jelly')==='2',s2=params.get('sfx')==='2';
-const jelly=j2||params.get('jelly')==='1',sfx=s2||params.get('sfx')==='1';
+const s3=params.get('sfx')==='3';
+const jelly=j2||params.get('jelly')==='1',sfx=s3||s2||params.get('sfx')==='1';
 const style2=['A','B','C'].indexOf(params.get('j'))+1||2;
 const firmPress=j2&&params.get('press')==='1';
 const pressHold=firmPress?.075:0;
@@ -1121,7 +1122,7 @@ const opening=params.get('opening')==='1'&&!game.board;
 const result=params.get('result')==='1';
 const group=(opening?'opening':'control')+(result?'.result':'')+(game.buffer?'.buffer':'');
 const repeat=opening&&params.get('repeat')==='1';
-const variant=demo?'demo':game.cfg.seeded?'lab.'+JSON.stringify(game.cfg)+[game.multi,jelly,j2,style2,sfx,s2,voice2]:[game.multi,jelly&&'jelly',sfx&&'sfx'].filter(Boolean).join('.');
+const variant=demo?'demo':game.cfg.seeded?'lab.'+JSON.stringify(game.cfg)+[game.multi,jelly,j2,style2,sfx,s2,voice2]+(s3?'.sfx3':''):[game.multi,jelly&&'jelly',sfx&&'sfx'].filter(Boolean).join('.');
 // Keep the original public C3 records across presentation changes.
 const recordVariant=params.get('release')==='1'&&game.cfg.trial==='C3'
   ? 'lab.'+JSON.stringify(game.cfg)+[game.multi,false,false,2,false,false,'C']
@@ -1223,16 +1224,22 @@ function fxStep(dt){
   chargeGlow=Math.max(0,chargeGlow-dt);
   bolt=Math.max(0,bolt-dt);
   waves=waves.filter(w=>(w.age+=dt)<.32);
+  let beat=0,accent=0;
   pops=pops.filter(p=>{
     p.age+=dt;
     if(p.roll){
       if(p.age<p.roll+pressHold+(j2?recoil:.024))return true;
+      if(s3&&p.audioEpoch===audioEpoch){
+        beat=Math.max(beat,p.chain);
+        if(p.accent)accent=Math.max(accent,p.chain);
+      }
       rupture(p);return false;
     }
     if(p.age<.09)return true;
     burst(p);
     return false;
   });
+  if(beat)playBeat(beat,accent);
   particles=particles.filter(p=>{
     p.age+=dt;p.vy+=390*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
     return p.age<.45;
@@ -1506,13 +1513,17 @@ if(params.has('debug')){
   document.body.append(info);
   setInterval(()=>{
     const a=new Float32Array(2048);meter?.getFloatTimeDomainData(a);
-    info.textContent=[s2?'SFX2-'+voice2:sfx?'SFX1':'原版',audio?.state||'未解锁',sound?'开':'静音','源 '+voices.size,'峰 '+Math.max(...a.map(Math.abs)).toFixed(3),lastCue].join(' · ');
+    info.textContent=[s3?'SFX3':s2?'SFX2-'+voice2:sfx?'SFX1':'原版',audio?.state||'未解锁',sound?'开':'静音','源 '+voices.size,'峰 '+Math.max(...a.map(Math.abs)).toFixed(3),lastCue].join(' · ');
   },100);
 }
 // All experimental voices share a bounded bus, including legacy skill cues.
 const voices=new Set();
 let lastPop=-1,lastGem=-1;
+// Clear pending visual cues too when muting, pausing or leaving a round.
+let audioEpoch=0,lastContact=-1,lastAccent=-1;
 function hush(){
+  audioEpoch++;
+  lastContact=lastAccent=-1;
   if(!sfx&&!params.has('debug'))return;
   for(const o of voices){o.disconnect();o.stop()}
   voices.clear();lastPop=lastGem=-1;
@@ -1540,6 +1551,30 @@ function note(hz,end,t,len,amp,type='sine',priority=false){
   o.connect(g).connect(master);voices.add(o);peakVoices=Math.max(peakVoices,voices.size);
   o.onended=()=>{voices.delete(o);o.disconnect();g.disconnect()};
   o.start(t);o.stop(t+len+.005);
+}
+const ladder=[330,392,440,494,523,587,659,784,880,988,1046,1175];
+function contact(){
+  if(!audio||!sound||audio.currentTime-lastContact<.055)return;
+  lastContact=audio.currentTime;
+  note(310,126,lastContact,.079,.068,'triangle');
+}
+function playBeat(chain,accent){
+  if(!audio||!sound)return;
+  const t=audio.currentTime;
+  if(accent&&t-lastAccent>=.09){
+    lastAccent=t;
+    const root=accent>=15?523:accent>=10?440:accent>=7?392:330;
+    note(195,74,t,.13,.145,'triangle',true);
+    note(root,root,t,.29,.116,'sine',true);
+    note(root*1.5,root*1.5,t+.024,.26,.079,'sine',true);
+    if(accent>=10)note(root*2,root*2,t+.048,.31,.055,'sine',true);
+  }
+  if(!chain||t-lastPop<.045)return;
+  lastPop=t;
+  const f=ladder[Math.min(chain,ladder.length)-1];
+  note(f*.84,f,t,.174,accent ? .065 : .118,'sine',true);
+  note(184,81,t,.045,.073,'grain');
+  if(!accent&&chain%3===1)note(f*1.5,f*1.5,t+.008,.105,.041);
 }
 function pluck(chain,speed,gained){
   if(!audio||!sound)return;
@@ -1690,6 +1725,7 @@ function syncCooldown(){
   });
 }
 function consume(){
+  let instantBeat=0,finish=0;
   const sounded=new Set();
   for(const e of game.events){
     if(e.type!=='end')lastCue=e.type;
@@ -1712,10 +1748,13 @@ function consume(){
         break;
       }
       case 'hit':{
-        if(jelly&&motion&&e.chain)pops.push({...e,age:0,roll:j2?15/e.speed:12/e.speed,level:COMBOS.findLastIndex(v=>e.chain>=v.min)});
+        if(jelly&&motion&&e.chain)pops.push({...e,audioEpoch:sound?audioEpoch:-1,age:0,roll:j2?15/e.speed:12/e.speed,level:COMBOS.findLastIndex(v=>e.chain>=v.min)});
         else if(motion)pops.push({...e,age:0});
         else burst(e);
-        if(sfx&&e.chain)pluck(e.chain,e.speed,e.gained);
+        if(s3&&e.chain){
+          contact();
+          if(!jelly||!motion)instantBeat=Math.max(instantBeat,e.chain);
+        }else if(sfx&&e.chain)pluck(e.chain,e.speed,e.gained);
         else if(sound&&audio&&e.chain){
           const now=audio.currentTime;
           nextHit=Math.max(now,nextHit);
@@ -1740,7 +1779,12 @@ function consume(){
       case 'chainBonus':label('连爆 +'+e.value,W/2,125,23,'#ffdf69',.85);break;
       case 'combo':{
         const {name,factor,seconds}=e.reward;
-        if(name&&s2)chord([330,494,659,830,988,1318].slice(0,2+COMBOS.indexOf(e.reward)));
+        if(name&&s3){
+          // If the last block is still compressed, let its release carry the chord.
+          const tail=pops.findLast(p=>p.roll&&p.color===e.color&&p.chain===e.value&&p.audioEpoch===audioEpoch);
+          if(tail)tail.accent=true;
+          else finish=Math.max(finish,e.value);
+        }else if(name&&s2)chord([330,494,659,830,988,1318].slice(0,2+COMBOS.indexOf(e.reward)));
         else if(name&&sfx)chord([392,523,659,784,1046].slice(0,1+COMBOS.indexOf(e.reward)));
         else if(name)melody([784,988,1175,1568,1976].slice(0,COMBOS.indexOf(e.reward)+1),.075,.055);
         if(motion&&jelly&&e.value>=10)freeze=.038; // 保留经典大消除的时间步
@@ -1800,6 +1844,7 @@ function consume(){
     }
   }
 
+  if((instantBeat||finish)&&game.state==='playing')playBeat(instantBeat,finish);
   if(jelly&&particles.length>144)particles.splice(0,particles.length-144);
   game.events.length=0;sync();
 }
@@ -1834,7 +1879,7 @@ function start(){
     game.trace=new InputTrace(game,++round);
     game.stats.input=game.trace.data;
     if(variant)d.features={multi:game.multi,jelly,sfx,buffer:game.buffer};
-    if(game.cfg.seeded)Object.assign(d.features,{j2,style2,s2,voice2});
+    if(game.cfg.seeded)Object.assign(d.features,{j2,style2,s2,s3,voice2});
     if(round===1)d.previousSession=window.pace.previous;
     historyPace.push(game.stats);
     if(historyPace.length>10)historyPace.splice(1,1);
