@@ -1859,6 +1859,17 @@ function reset(){
   flash=shake=freeze=chargeGlow=bolt=nextHit=0;
   sync();draw();
 }
+function startChime(){
+  if(!s3)return melody([392,523,659],.09);
+  if(!sound||!audio)return;
+  const now=audio.currentTime;
+  // A light octave attack, then leave the top note ringing under the first shot.
+  [523,659,784].forEach((f,i)=>{
+    const t=now+i*.063;
+    note(f*.985,f,t,i===2 ? .235 : .134,.047,'sine',true);
+    note(f*2.01,f*2,t,.066,.014);
+  });
+}
 function start(){
   if(game.state!=='ready')return;
   const d=game.stats;
@@ -1896,7 +1907,7 @@ function start(){
     for(let i=0;i<(demo===3?3:1);i++)game.fire(i);
     consume();
   }
-  opportunity();checkpoint();melody([392,523,659],.09);sync();
+  opportunity();checkpoint();startChime();sync();
 }
 const coolTimers=[];
 function shoot(color,source='keyboard',entry){
