@@ -446,11 +446,13 @@ class Reserve {
   }
 }
 function lab(q){
-  const preset=['A','B','C'].indexOf(q.get('preset'));
+  const name=q.get('preset');
+  const trial=['C1','C2','C3'].includes(name)?name:undefined;
+  const preset=['A','B','C'].indexOf(trial?'C':name);
   const pick=(key,list,d)=>list.includes(Number(q.get(key)))&&q.has(key)?Number(q.get(key)):d;
   const reserve=preset>=0||q.get('reserve')==='1';
   const supply=preset>=0||q.get('supply')==='1';
-  return {ramp:supply&&q.get('ramp')!=='0',period:reserve?pick('period',[.5,.6,.7,.8,.9],[.6,.7,.8][preset]??.7):0,
+  return {trial,ramp:supply&&q.get('ramp')!=='0',period:reserve?pick('period',[.5,.6,.7,.8,.9],[.6,.7,.8][preset]??.7):0,
     lock:pick('lock',[0,.3,.5,3],0),flight:pick('flight',[.6,.7,.8,.9],.8),
     speed:supply?pick('speed',[1,1.15,1.3,1.5,1.75,2],1.3):1,
     density:supply?pick('density',[0,1,2,3],3):0,rhythm:preset>=0||q.get('rhythm')==='1',
@@ -462,7 +464,18 @@ class GameLogic {
   get rate(){
     const {speed=1,rhythm}=this.cfg;
     const factor=this.cfg.ramp?[1,1.08,1.27,1.25,1.12,1][this.tier]:1;
-    return TIERS[this.tier][1]*speed*factor*(rhythm?(this.pulse?1.24:this.stats.seconds%26>=21?.76:1):1);
+    const {trial}=this.cfg;
+    const t=this.stats.seconds,base=TIERS[this.tier][1]*speed*factor;
+    if(!rhythm)return base;
+    if((trial==='C2'||trial==='C3')&&t<52){
+      // Give the denser opening a softer first peak and more recovery before wave two.
+      if(t<15)return base;
+      if(t<21)return base*(trial==='C3'?1.46:1.62);
+      if(t<26)return base*.66;
+      if(t<41)return base*(trial==='C3'?.86:1);
+      return base*(t<47?1.31:.66);
+    }
+    return base*(this.pulse?1.24:t%26>=21?.76:1);
   }
   get light(){return this.beams.at(-1)??null}
   wait(color){
@@ -574,7 +587,8 @@ class GameLogic {
     const [,,,low,high]=TIERS[this.tier];
     const dense=this.deck&&this.stats.seconds>=16&&this.stats.seconds<19;
     const d=this.cfg.density||0;
-    const n=Math.min(8,(dense?high:low+Math.floor(this.random()*(high-low+1)))+(d===3?(this.pulse?2:0):d));
+    const early=(this.cfg.trial==='C1'||this.cfg.trial==='C3')&&this.stats.seconds<15;
+    const n=Math.min(8,Number(early)+(dense?high:low+Math.floor(this.random()*(high-low+1)))+(d===3?(this.pulse?2:0):d));
     const cols=[0,1,2,3,4,5,6,7];
     const blocks=Array.from({length:n},()=>({
       col:cols.splice(Math.floor(this.random()*cols.length),1)[0],
