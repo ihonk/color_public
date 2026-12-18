@@ -1564,7 +1564,6 @@ function playBeat(chain,accent){
   if(accent&&t-lastAccent>=.09){
     lastAccent=t;
     const root=accent>=15?523:accent>=10?440:accent>=7?392:330;
-    note(195,74,t,.13,.145,'triangle',true);
     note(root,root,t,.29,.116,'sine',true);
     note(root*1.5,root*1.5,t+.024,.26,.079,'sine',true);
     if(accent>=10)note(root*2,root*2,t+.048,.31,.055,'sine',true);
