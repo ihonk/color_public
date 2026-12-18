@@ -994,7 +994,7 @@ const keys=PALETTE.map(([name,color,shine,shade],i)=>{
 });
 const board=$('board'),ctx=board.getContext('2d');
 ctx.scale(2,2);
-const params=new URLSearchParams(location.search || '?preset=B&jelly=2&sfx=2');
+const params=new URLSearchParams('preset=C3');
 const j2=params.get('jelly')==='2',s2=params.get('sfx')==='2';
 const jelly=j2||params.get('jelly')==='1',sfx=s2||params.get('sfx')==='1';
 const style2=['A','B','C'].indexOf(params.get('j'))+1||2;
@@ -1011,7 +1011,7 @@ if(game.cfg.seeded||params.has('hub')){
   const link=document.createElement('a');link.href='play.html';link.target='_top';
   link.textContent='‹ 试玩 '+(params.get('preset')||params.get('multi')||(game.stock?'储备':j2?'J2':s2?'音效':'对照')).slice(0,3);
   if(params.get('ramp')==='0')link.textContent='‹ 平缓 B';
-  rack.append(link);
+  const title=document.createElement('span');title.textContent='C3';rack.append(title);
   if(game.stock){
     rack.append('发射');
     for(let i=0;i<3;i++)rack.append(document.createElement('i'));
