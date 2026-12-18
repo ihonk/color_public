@@ -1528,7 +1528,7 @@ function hush(){
   for(const o of voices){o.disconnect();o.stop()}
   voices.clear();lastPop=lastGem=-1;
 }
-function note(hz,end,t,len,amp,type='sine',priority=false){
+function note(hz,end,t,len,amp,type='sine',priority=false,attack=.005){
   if(!audio||!master||!sound)return;
   if(voices.size>=(priority?20:14)){
     if(!priority)return;
@@ -1546,7 +1546,7 @@ function note(hz,end,t,len,amp,type='sine',priority=false){
   o.frequency.setValueAtTime(hz,t);
   o.frequency.exponentialRampToValueAtTime(end,t+len*.36);
   g.gain.setValueAtTime(.0001,t);
-  g.gain.linearRampToValueAtTime(amp,t+.005);
+  g.gain.linearRampToValueAtTime(amp,t+attack);
   g.gain.exponentialRampToValueAtTime(.0001,t+len);
   o.connect(g).connect(master);voices.add(o);peakVoices=Math.max(peakVoices,voices.size);
   o.onended=()=>{voices.delete(o);o.disconnect();g.disconnect()};
@@ -1863,12 +1863,13 @@ function startChime(){
   if(!s3)return melody([392,523,659],.09);
   if(!sound||!audio)return;
   const now=audio.currentTime;
-  // A light octave attack, then leave the top note ringing under the first shot.
-  [523,659,784].forEach((f,i)=>{
-    const t=now+i*.063;
-    note(f*.985,f,t,i===2 ? .235 : .134,.047,'sine',true);
-    note(f*2.01,f*2,t,.066,.014);
-  });
+  // E5–G5–C6. A fast mallet strike decays before the pitched body.
+  for(const [f,offset,ring,gain] of [[659,0,.157,.044],[784,.085,.132,.038],[1047,.215,.288,.049]]){
+    const t=now+offset;
+    note(f,f,t,ring,gain,'sine',true,.0015);
+    note(f*2.01,f*2,t,.072,gain*.28,'sine',false,.001);
+    note(f*3.98,f*3.98,t,.041,gain*.36,'sine',false,.0008);
+  }
 }
 function start(){
   if(game.state!=='ready')return;
