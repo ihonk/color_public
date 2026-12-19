@@ -452,7 +452,7 @@ function lab(q){
   const pick=(key,list,d)=>list.includes(Number(q.get(key)))&&q.has(key)?Number(q.get(key)):d;
   const reserve=preset>=0||q.get('reserve')==='1';
   const supply=preset>=0||q.get('supply')==='1';
-  return {trial,gradual:trial==='C3'?pick('gradual',[3,5],0):0,relay:trial==='C3'?pick('relay',[1,2,3,4],0):0,ramp:supply&&q.get('ramp')!=='0',period:reserve?pick('period',[.5,.6,.7,.8,.9],[.6,.7,.8][preset]??.7):0,
+  return {trial,mid:pick('mid',[.88,.90,.92],.86),gradual:trial==='C3'?pick('gradual',[3,5],0):0,relay:trial==='C3'?pick('relay',[1,2,3,4],0):0,ramp:supply&&q.get('ramp')!=='0',period:reserve?pick('period',[.5,.6,.7,.8,.9],[.6,.7,.8][preset]??.7):0,
     lock:pick('lock',[0,.3,.5,3],0),flight:pick('flight',[.6,.7,.8,.9],.8),
     speed:supply?pick('speed',[1,1.15,1.3,1.5,1.75,2],1.3):1,
     density:supply?pick('density',[0,1,2,3],3):0,rhythm:preset>=0||q.get('rhythm')==='1',
@@ -472,8 +472,9 @@ class GameLogic {
       if(t<15)return base;
       if(t<21)return base*(1+.46*Math.min(1,(t-15)/this.cfg.gradual));
       if(t<26)return base*.66;
-      if(t<41)return base*.86;
-      if(t<47)return base*(.86+.45*Math.min(1,(t-41)/this.cfg.gradual));
+      const mid=this.cfg.mid;
+      if(t<41)return base*mid;
+      if(t<47)return base*(mid+(1.31-mid)*Math.min(1,(t-41)/this.cfg.gradual));
       return base*.66;
     }
     if((trial==='C2'||trial==='C3'||trial==='C4')&&t<52){
@@ -1042,7 +1043,7 @@ const keys=PALETTE.map(([name,color,shine,shade],i)=>{
 });
 const board=$('board'),ctx=board.getContext('2d');
 ctx.scale(2,2);
-const params=new URLSearchParams('preset=C3&jelly=2&j=B&press=1&sfx=3&relay=4&gradual=3&guide=both&release=1');
+const params=new URLSearchParams('preset=C3&jelly=2&j=B&press=1&sfx=3&relay=4&gradual=3&mid=.90&guide=both&release=1');
 const j2=params.get('jelly')==='2',s2=params.get('sfx')==='2';
 const s3=params.get('sfx')==='3';
 const jelly=j2||params.get('jelly')==='1',sfx=s3||s2||params.get('sfx')==='1';
