@@ -1470,19 +1470,33 @@ function drawTiles(c,rows,live){
 function sweepY(){
   return LIMIT-(LIMIT+64)*powerSweep.age/sweepDuration;
 }
-function drawPowerSweep(c){
-  const y=sweepY();
-  c.save();
-  const glow=c.createLinearGradient(0,y-24,0,y+64);
-  for(const [at,color] of [[0,'#ffc23400'],[.22,'#ffb62cc0'],[.38,'#fff3a8'],[.58,'#ffb62c91'],[1,'#ff942000']]){
-    glow.addColorStop(at,color);
+// Cache the five key colors and their fading trail in one transparent strip.
+const sweepStrip=(()=>{
+  const el=document.createElement('canvas');
+  el.width=W*2;el.height=88*2;
+  const c=el.getContext('2d');
+  c.scale(2,2);
+  const spectrum=c.createLinearGradient(0,0,W,0);
+  PALETTE.forEach(([,main],i)=>{
+    spectrum.addColorStop((i+.23)/PALETTE.length,main);
+    spectrum.addColorStop((i+.77)/PALETTE.length,main);
+  });
+  c.fillStyle=spectrum;c.fillRect(0,0,W,88);
+  const fade=c.createLinearGradient(0,0,0,88);
+  for(const [at,alpha] of [[0,0],[.12,.65],[.38,.8],[.55,.36],[1,0]]){
+    fade.addColorStop(at,'rgba(255,255,255,'+alpha+')');
   }
-  c.fillStyle=glow;c.fillRect(0,y-24,W,88);
-  c.shadowColor='#ffcd48';c.shadowBlur=14;
-  box(c,0,y-14,W,30,5,'#ffca39');
-  box(c,0,y-11,W,22,5,'#fff3a0');
-  box(c,0,y-9,W,13,4,'#fff');
-  c.restore();
+  c.globalCompositeOperation='destination-in';
+  c.fillStyle=fade;c.fillRect(0,0,W,88);
+  c.globalCompositeOperation='source-over';
+  box(c,0,10,W,30,5,spectrum);
+  box(c,0,14,W,15,4,'#ffffff60');
+  box(c,0,17,W,7,3,'#fff');
+  box(c,0,35,W,2,1,'#ffffff70');
+  return el;
+})();
+function drawPowerSweep(c){
+  c.drawImage(sweepStrip,0,sweepY()-24,W,88);
 }
 // Playback uses impact coordinates only. No live tiles or collision timers are held.
 const relayDelay=depth=>Math.min(depth-1,6)*.085;
