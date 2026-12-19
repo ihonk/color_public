@@ -62,7 +62,7 @@ button:disabled{cursor:default}
 .secondary{font-size:3.5cqw;color:#fff7d7;text-decoration:underline;text-underline-offset:.7cqw}
 [hidden]{display:none!important}
 .power{margin:3.3cqw auto 2.8cqw;display:flex;width:99%;align-items:center;gap:1.6cqw;height:8cqw;font-size:3.4cqw;-webkit-text-stroke:.1cqw}
-.bolt{width:5cqw;height:6cqw;filter:drop-shadow(0 .35cqw #25243c)}
+.sweepIcon{width:5cqw;height:6cqw;filter:drop-shadow(0 .35cqw #25243c)}
 .meter{position:relative;flex:1;height:4.5cqw;background:#244357;border:.54cqw solid var(--ink);border-radius:3cqw;overflow:hidden;box-shadow:0 .42cqw #a7ffe4}
 #fill{display:block;width:0;height:100%;background:linear-gradient(#fff59a 25%,#ffdb3c 25% 75%,#ffb32c 75%);transition:width .2s}
 .meter:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - .4cqw),#24253ec9 calc(10% - .4cqw) 10%)}
@@ -232,8 +232,8 @@ kbd{display:inline-block;border:.4cqw solid #24565c;border-radius:1.2cqw;padding
   <p><b>①</b> 点色键或按 1–5，光线到顶后再发射。别让方块触底！</p>
   <p><b>②</b> 首块 10 分，后续每块 15 分。单束直消 <b>4/7/10/15</b> 块得 ×1.2/1.5/2/3。10 块起多充 2 格，15 块起减速 1 秒。</p>
   <p><b>③</b> 同色光引爆炸弹，清除周围 3×3。成对出现时可跨色连爆。爆破每块 10 分，不充能、不算连消。</p>
-  <p><b>④</b> 直消蓄能，充满点闪电或按空格清屏。按 P 暂停。第 3 级起冰块需先解冻。</p>
-  <p><b>⑤</b> 剩两行时留意亮起的色键。每局首次逼近底线，慢放 0.6 秒，清掉压线块得 100 分，闪电也算！</p>
+  <p><b>④</b> 直消蓄能，充满点能量条或按空格清屏。按 P 暂停。第 3 级起冰块需先解冻。</p>
+  <p><b>⑤</b> 剩两行时留意亮起的色键。每局首次逼近底线，慢放 0.6 秒，清掉压线块得 100 分，清屏也算！</p>
  </div>
  <button class="primary" id="confirm"></button>
  <button class="secondary" id="home">返回首页</button>
@@ -241,8 +241,8 @@ kbd{display:inline-block;border:.4cqw solid #24565c;border-radius:1.2cqw;padding
 </div>
 </div></div>
 <button id="power" class="power" title="充满能量后可用" disabled>
- <svg viewBox="0 0 26 32" class="bolt"><path fill="#ffda41" stroke="#24233e" stroke-width="2.5" stroke-linejoin="round" d="M11 2H24L16 13H24L6 31L10 18H2Z"/></svg>
- <span id="powerText">闪电清屏</span><span class="meter"><span id="fill"></span></span><kbd>SPACE</kbd>
+ <svg viewBox="0 0 26 32" class="sweepIcon"><path fill="#ffda41" stroke="#24233e" stroke-width="2.5" stroke-linejoin="round" d="M2 12L13 2L24 12V18L13 9L2 18Z M2 21H24V29H2Z"/></svg>
+ <span id="powerText">光束清屏</span><span class="meter"><span id="fill"></span></span><kbd>SPACE</kbd>
 </button>
 <div class="keys" id="keys"></div>
 </div>
@@ -896,12 +896,14 @@ class GameLogic {
     this.stats.use??=this.stats.seconds;
     if(this.gap()<.9)this.stats.rescue??=this.stats.seconds;
     this.energy=0;
+    const cleared=[];
     for(const row of this.rows){
       if(row.y+CH<=0)continue;
+      cleared.push({y:row.y,blocks:row.blocks});
       for(const block of row.blocks)this.hit(row,block,0,'blast');
       row.blocks=[];
     }
-    this.events.push({type:'blast'});
+    this.events.push({type:'blast',cleared});
     this.checkRescue('blast');
   }
   update(dt){
@@ -1144,7 +1146,7 @@ if(game.choice==='hint')$('rules').querySelector('p').append(' 浅色外框提�
 if(game.choice==='chain')$('rules').querySelector('p').append(' 每束最深连爆 2、3、4 层及以上分别额外加 30、60、100 分。');
 if(game.buffer){
   $('keys').classList.add('buffer');
-  $('rules').querySelector('p').append(' 到顶前 0.35 秒可预选一色，白框表示待发，换色覆盖。暂停或闪电会清空。');
+  $('rules').querySelector('p').append(' 到顶前 0.35 秒可预选一色，白框表示待发，换色覆盖。暂停或清屏会清空。');
 }
 const historyPace=[],contacts=new Map();
 let round=0,endedAt;
@@ -1220,7 +1222,9 @@ const recordVariant=params.get('release')==='1'&&game.cfg.trial==='C3'
 const bestKey=(recordVariant?recordVariant+'.':'')+(opening?'best.'+group+(repeat?'.test':'')+(game.choice||''):
   game.board||game.choice?'best.choice.'+(game.board||'endless')+'.'+(game.choice||'control'):'best.paired');
 let elapsed=0, particles=[],texts=[],pops=[],waves=[];
-let flash=0,shake=0,freeze=0,chargeGlow=0,bolt=0;
+let flash=0,shake=0,freeze=0,chargeGlow=0;
+const sweepDuration=.36;
+let powerSweep=null;
 function label(text,x,y,size,color,life){
   texts.push({text,x,y,size,color,life,age:0});
 }
@@ -1312,7 +1316,7 @@ function fxStep(dt){
   flash=Math.max(0,flash-dt);
   shake=Math.max(0,shake-dt);
   chargeGlow=Math.max(0,chargeGlow-dt);
-  bolt=Math.max(0,bolt-dt);
+  if(powerSweep&&(powerSweep.age+=dt)>=sweepDuration)powerSweep=null;
   waves=waves.filter(w=>(w.age+=dt)<.32);
   let beat=0,accent=0;
   pops=pops.filter(p=>{
@@ -1409,30 +1413,12 @@ function drawGuide(c,rows){
   }
   c.restore();
 }
-function draw(){
-  const c=ctx;
-  c.clearRect(0,0,W,H);
-  c.save();
-  if(shake>0)c.translate(20*shake*Math.sin(shake*123),12*shake*Math.cos(shake*147));
-  // 低对比度格纹与底部警戒线
-  for(let x=CW/2;x<W;x+=CW)for(let y=CH/2;y<H;y+=CH){
-    oval(c,x,y,1.8,1.8,'#ffffff19');
-  }
-  const danger=game.warningMask;
-  const pulse=motion&&Math.sin(elapsed*10)>0;
-  const hue=danger?(pulse?'#fff2a2':'#ff5368'):'#ff8495';
-  if(danger){
-    const g=c.createLinearGradient(0,H-125,0,H);
-    g.addColorStop(0,'#fe416000');g.addColorStop(1,'#fe416060');
-    c.globalAlpha=motion ? .75+Math.sin(elapsed*7)*.21:1;
-    c.fillStyle=g;c.fillRect(0,H-125,W,125);c.globalAlpha=1;
-  }
-  for(let x=12;x<W-12;x+=20)box(c,x,LIMIT,11,danger?5:3,1.5,hue);
-  const masks=guide==='fear'?blastMasks(game.rows):null;
-  for(const [i,row] of game.rows.entries())for(const b of row.blocks){
+function drawTiles(c,rows,live){
+  const masks=guide==='fear'?blastMasks(rows):null;
+  for(const [i,row] of rows.entries())for(const b of row.blocks){
     const scared=masks&&!b.bomb&&(masks[i]&(1<<b.col));
     const blink=motion&&((elapsed+b.col*.33+b.color*.56)%4.7)<.11;
-    const touching=jelly&&motion&&!b.ice&&game.beams.find(v=>v.color===b.color&&!v.seen.has(row)&&v.y>=row.y+19&&v.y<row.y+(j2&&!firmPress?37+style2*24:37));
+    const touching=live&&jelly&&motion&&!b.ice&&game.beams.find(v=>v.color===b.color&&!v.seen.has(row)&&v.y>=row.y+19&&v.y<row.y+(j2&&!firmPress?37+style2*24:37));
     if(j2&&!firmPress&&touching&&touching.y>row.y+37){
       const a=(1-(touching.y-row.y-37)/(style2*24));
       const stretch=7*Math.sin(a*Math.PI);
@@ -1453,7 +1439,52 @@ function draw(){
       c.restore();
     }
   }
-  if(guided&&guide!=='off')drawGuide(c,game.rows);
+  if(guided&&guide!=='off')drawGuide(c,rows);
+}
+// The skill resolves immediately. Only the removed rows wait for the visual pass.
+function sweepY(){
+  return LIMIT-(LIMIT+64)*powerSweep.age/sweepDuration;
+}
+function drawPowerSweep(c){
+  const y=sweepY();
+  c.save();
+  const glow=c.createLinearGradient(0,y-24,0,y+64);
+  for(const [at,color] of [[0,'#ffc23400'],[.22,'#ffb62cc0'],[.38,'#fff3a8'],[.58,'#ffb62c91'],[1,'#ff942000']]){
+    glow.addColorStop(at,color);
+  }
+  c.fillStyle=glow;c.fillRect(0,y-24,W,88);
+  c.shadowColor='#ffcd48';c.shadowBlur=14;
+  box(c,0,y-14,W,30,5,'#ffca39');
+  box(c,0,y-11,W,22,5,'#fff3a0');
+  box(c,0,y-9,W,13,4,'#fff');
+  c.restore();
+}
+function draw(){
+  const c=ctx;
+  c.clearRect(0,0,W,H);
+  c.save();
+  if(shake>0)c.translate(20*shake*Math.sin(shake*123),12*shake*Math.cos(shake*147));
+  // 低对比度格纹与底部警戒线
+  for(let x=CW/2;x<W;x+=CW)for(let y=CH/2;y<H;y+=CH){
+    oval(c,x,y,1.8,1.8,'#ffffff19');
+  }
+  const danger=game.warningMask;
+  const pulse=motion&&Math.sin(elapsed*10)>0;
+  const hue=danger?(pulse?'#fff2a2':'#ff5368'):'#ff8495';
+  if(danger){
+    const g=c.createLinearGradient(0,H-125,0,H);
+    g.addColorStop(0,'#fe416000');g.addColorStop(1,'#fe416060');
+    c.globalAlpha=motion ? .75+Math.sin(elapsed*7)*.21:1;
+    c.fillStyle=g;c.fillRect(0,H-125,W,125);c.globalAlpha=1;
+  }
+  for(let x=12;x<W-12;x+=20)box(c,x,LIMIT,11,danger?5:3,1.5,hue);
+  if(powerSweep){
+    c.save();
+    c.beginPath();c.rect(0,0,W,Math.max(0,sweepY()));c.clip();
+    drawTiles(c,powerSweep.rows,false);
+    c.restore();
+  }
+  drawTiles(c,game.rows,true);
   for(const p of pops){
     if(p.roll){
       if(firmPress)continue; // Draw above the roller.
@@ -1488,27 +1519,11 @@ function draw(){
     }
     c.shadowColor=color;c.shadowBlur=game.multi?9:22;
     if(j2&&motion){
-      const y=beam.y,k=[4,7,10,15].filter(n=>beam.count>=n).length;
-      const h=[11,16,22,25,29][k];
+      const y=beam.y,h=11;
       const roll=c.createLinearGradient(0,y-h/2,0,y+h/2);
       for(const [u,tint] of [[0,light],[.21,'white'],[.43,color],[.85,color],[1,light]])roll.addColorStop(u,tint);
-      if(k>=2){
-        const tail=c.createLinearGradient(0,y,0,y+46);
-        tail.addColorStop(0,color);tail.addColorStop(1,color+'00');c.fillStyle=tail;c.fillRect(0,y,W,46);
-      }
       box(c,0,y-h/2,W,h,5,roll);
-      if(k)for(let x=-20+y%32;x<W;x+=32)box(c,x,y-4,14,3+k,2,light);
-      if(k>=3)box(c,0,y+14,W,6,3,'#ffe068');
-      if(k===4)for(const d of [-20,26])box(c,0,y+d,W,3,1,'white');
       c.restore();continue;
-    }
-    if(jelly&&motion&&beam.count>=4){
-      const level=COMBOS.findLastIndex(v=>beam.count>=v.min);
-      const trail=c.createLinearGradient(0,beam.y,0,beam.y+level*8);
-      trail.addColorStop(0,color);trail.addColorStop(1,color+'00');
-      c.fillStyle=trail;c.fillRect(0,beam.y, W,level*8);
-      box(c,0,beam.y-4-level,W,8+2*level,3,light);
-      if(level===4)box(c,0,beam.y+12,W,2,1,'white');
     }
     box(c,0,beam.y-5,W,10,3,color);box(c,0,beam.y-2,W,4,2,'white');c.restore();
     for(let k=0;k<(game.multi?12:24);k++){
@@ -1530,13 +1545,7 @@ function draw(){
     oval(c,d.x-1,d.y-1,1.3,1,'white');
   }
   c.globalAlpha=1;
-  if(bolt>0){
-    const path=new Path2D('M238 -10L175 152L246 135L193 264L258 246L202 466');
-    c.save();c.globalAlpha=bolt/.3;c.lineJoin='round';
-    c.shadowBlur=20;c.shadowColor='#fff35d';
-    c.lineWidth=22;c.strokeStyle='#ffd846';c.stroke(path);
-    c.lineWidth=9;c.strokeStyle='white';c.stroke(path);c.restore();
-  }
+  if(powerSweep)drawPowerSweep(c);
   if(flash>0){
     c.globalAlpha=flash*1.15;
     box(c,0,0,W,H,0,'#fff5ab');c.globalAlpha=1;
@@ -1899,7 +1908,7 @@ function sync(){
     $('heading').textContent=paused?'已暂停':score>previous?'新纪录！':'游戏结束';
     $('details').innerHTML='本局得分　<b>'+score+'</b><br>消除 <b>'+game.total+'</b> 块　最高连消 <b>'+game.combo+'</b>';
     if(game.maxDepth){
-      $('details').innerHTML+='<br>直消 '+game.direct+'　爆破 '+game.extra+'　闪电 '+(game.total-game.direct-game.extra)+'<br>最深连爆 <b>'+game.maxDepth+'</b> 层';
+      $('details').innerHTML+='<br>直消 '+game.direct+'　爆破 '+game.extra+'　清屏 '+(game.total-game.direct-game.extra)+'<br>最深连爆 <b>'+game.maxDepth+'</b> 层';
     }
     if(over && game.stats.lossColor!=null){
       const reason=game.stats.pendingAtLoss?'待发光线未能在触底前发出':game.stats.waitingAtLoss?(game.multi?'已有光线扫过底排，请留意分色冷却':'光线已扫过底排，下一束要等到顶'):'留意底排亮起的色键';
@@ -1917,8 +1926,8 @@ function sync(){
   const charged=energy===game.capacity;
   $('power').disabled=!playing||!charged;
   $('power').classList.toggle('charged',charged&&playing);
-  $('power').title=charged?'点击或按空格清屏':'闪电清屏 '+energy+' / '+game.capacity;
-  $('powerText').textContent=charged?'点击清屏':'闪电清屏';
+  $('power').title=charged?'点击或按空格清屏':'光束清屏 '+energy+' / '+game.capacity;
+  $('powerText').textContent=charged?'点击清屏':'光束清屏';
   syncCooldown();
   keys.forEach((b,i)=>{
     b.disabled=help||paused||over||(!game.multi&&!!light);
@@ -1976,6 +1985,7 @@ function consume(){
         break;
       }
       case 'hit':{
+        if(e.source==='blast')break;
         if(jelly&&motion&&e.chain)pops.push({...e,audioEpoch:sound?audioEpoch:-1,age:0,roll:j2?15/e.speed:12/e.speed,level:COMBOS.findLastIndex(v=>e.chain>=v.min)});
         else if(motion)pops.push({...e,age:0});
         else burst(e);
@@ -2059,19 +2069,18 @@ function consume(){
           else if(sfx)chord([523,659,784,1046]);
           else melody([659,784,988]);
         }
-        label('闪电已就绪',W/2,394,23,'#ffdc5d',1.2);break;
+        label('清屏已就绪',W/2,394,23,'#ffdc5d',1.2);break;
       case 'thaw':label('解冻',e.x,Math.max(32,e.y),19,'#aafaff',.62);melody([1047,1319]);break;
       case 'level':
         if(e.value===3)label('冰块需要命中两次',W/2,198,23,'#b5f3ff',2.5);
         melody([523,659,784,1047]);label('Lv.0'+e.value,W/2,250,42,'#88ffdd',1.1);break;
       case 'blast':
-        if(motion){
-          bolt=.3;flash=.27;impact();
-          for(const y of [80,220,360])spray(W/2,y,32,610);
-        }
+        powerSweep=motion?{age:0,rows:e.cleared}:null;
+        chargeGlow=0;
         if(s3)lightning();
         else melody([392,523,659,784,1047],.12);
-        label('闪电清屏！',W/2,198,36,'#ffe751',1);break;
+        if(!motion)label('光束清屏！',W/2,198,32,'#ffe751',.8);
+        break;
       case 'heartbeat':if(!s3)melody([105,82],.15,.085);break;
       case 'danger':
         label('最后机会！',W/2,164,26,'#fff1a4',.55);
@@ -2079,7 +2088,7 @@ function consume(){
       case 'saved':
         texts=texts.filter(t=>t.text!=='最后机会！');
         label('极限救场！ +100',W/2,104,30,'#fff1a4',1.25);
-        label(guided?(game.stats.lastSecond==='blast'?'闪电解围':e.explosion?'爆破解围':'光束解围'):'LAST SECOND!',W/2,136,19,'#94ffe2',1.25);
+        label(guided?(game.stats.lastSecond==='blast'?'清屏解围':e.explosion?'爆破解围':'光束解围'):'LAST SECOND!',W/2,136,19,'#94ffe2',1.25);
         if(!clearing)melody([659,880,988,1319],.12,.075,.1);
         break;
       case 'over':
@@ -2104,7 +2113,7 @@ function reset(){
   elapsed=last=0;
   keys.forEach((k,i)=>{clearTimeout(coolTimers[i]);k.classList.remove('cooling')});
   hush();clearFlow();particles=[];texts=[];pops=[];waves=[];
-  flash=shake=freeze=chargeGlow=bolt=nextHit=0;
+  flash=shake=freeze=chargeGlow=nextHit=0;powerSweep=null;
   sync();draw();
 }
 function startChime(){
