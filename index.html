@@ -452,7 +452,7 @@ function lab(q){
   const pick=(key,list,d)=>list.includes(Number(q.get(key)))&&q.has(key)?Number(q.get(key)):d;
   const reserve=preset>=0||q.get('reserve')==='1';
   const supply=preset>=0||q.get('supply')==='1';
-  return {trial,mid:pick('mid',[.88,.90,.92],.86),gradual:trial==='C3'?pick('gradual',[3,5],0):0,relay:trial==='C3'?pick('relay',[1,2,3,4],0):0,ramp:supply&&q.get('ramp')!=='0',period:reserve?pick('period',[.5,.6,.7,.8,.9],[.6,.7,.8][preset]??.7):0,
+  return {trial,clock:trial==='C3'?pick('clock',[16,22,28],0):0,mid:pick('mid',[.88,.90,.92],.86),gradual:trial==='C3'?pick('gradual',[3,5],0):0,relay:trial==='C3'?pick('relay',[1,2,3,4],0):0,ramp:supply&&q.get('ramp')!=='0',period:reserve?pick('period',[.5,.6,.7,.8,.9],[.6,.7,.8][preset]??.7):0,
     lock:pick('lock',[0,.3,.5,3],0),flight:pick('flight',[.6,.7,.8,.9],.8),
     speed:supply?pick('speed',[1,1.15,1.3,1.5,1.75,2],1.3):1,
     density:supply?pick('density',[0,1,2,3],3):0,rhythm:preset>=0||q.get('rhythm')==='1',
@@ -466,7 +466,8 @@ class GameLogic {
     const factor=this.cfg.ramp?[1,1.08,1.27,1.25,1.12,1][this.tier]:1;
     const {trial}=this.cfg;
     const t=this.stats.seconds,base=TIERS[this.tier][1]*speed*factor;
-    if(!rhythm)return base;
+    // Hourglass mode keeps density waves, but speed changes only with level or rewards.
+    if(!rhythm||this.cfg.clock)return base;
     if(this.cfg.gradual&&t<52){
       // Ease into each crest before the existing recovery windows.
       if(t<15)return base;
@@ -577,6 +578,10 @@ class GameLogic {
     this.baseScore=this.score=this.energy=this.total=this.combo=this.tier=0;
     this.beams=[];this.readyAt=Array(5).fill(0);
     this.slowTime=this.slowRate=0;
+    this.clockUntil=0;
+    this.nextClock=30;
+    this.clockPending=false;
+    this.stats.clocks=this.stats.clockHits=0;
     this.events=[];
   }
   arrange(seed=37){
@@ -660,6 +665,16 @@ class GameLogic {
     if(this.deck){
       this.deck.row(this.stats.seconds,blocks);
       if(blocks.some(b=>b.bomb))this.stats.bomb??=this.stats.seconds;
+    }
+    // Use the existing row order, without changing the seeded supply.
+    if(this.cfg.clock&&!this.clockPending&&this.stats.seconds>=this.nextClock&&
+       this.rate>=2.3&&!this.slowTime&&!this.rescueTime){
+      const target=blocks.find(b=>!b.ice&&!b.bomb);
+      if(target){
+        target.clock=true;
+        this.clockPending=true;
+        this.stats.clocks++;
+      }
     }
     this.rows.unshift({y,blocks});
   }
@@ -755,6 +770,16 @@ class GameLogic {
     }
   }
   hit(row,block,chain,source,beam){
+    if(block.clock){
+      this.clockPending=false;
+      this.nextClock=this.stats.seconds+this.cfg.clock;
+      this.stats.clockHits++;
+      this.clockUntil=this.stats.seconds+2.5;
+      // Same strength as the combo reward. Never stack the two reductions.
+      this.slowRate=.30;
+      this.slowTime=Math.max(this.slowTime,2.5);
+      this.events.push({type:'clock'});
+    }
     const gained=!!chain&&this.energy<this.capacity;
     const points=chain>1?15:10;
     this.total++;
@@ -1043,7 +1068,7 @@ const keys=PALETTE.map(([name,color,shine,shade],i)=>{
 });
 const board=$('board'),ctx=board.getContext('2d');
 ctx.scale(2,2);
-const params=new URLSearchParams('preset=C3&jelly=2&j=B&press=1&sfx=3&relay=4&gradual=3&mid=.90&guide=both&release=1');
+const params=new URLSearchParams('preset=C3&jelly=2&j=B&press=1&sfx=3&relay=4&gradual=3&mid=.90&clock=22&guide=both&release=1');
 const j2=params.get('jelly')==='2',s2=params.get('sfx')==='2';
 const s3=params.get('sfx')==='3';
 const jelly=j2||params.get('jelly')==='1',sfx=s3||s2||params.get('sfx')==='1';
@@ -1295,6 +1320,16 @@ function fxStep(dt){
   });
   texts=texts.filter(t=>(t.age+=dt)<t.life);
 }
+function clockBadge(c,x,y){
+  c.save();c.translate(x,y);
+  oval(c,0,0,12,12,'#98ffed');
+  oval(c,0,0,10,10,'#153449');
+  c.strokeStyle='#f3fffb';c.lineWidth=1.8;c.lineJoin='round';
+  c.stroke(new Path2D('M-5 -6H5Q5 -2 1 0Q5 2 5 6H-5Q-5 2 -1 0Q-5 -2 -5 -6Z'));
+  c.fillStyle='#62ffe0';
+  c.fill(new Path2D('M-3 -4H3L0 -1Z M-3 5L0 2L3 5Z'));
+  c.restore();
+}
 function bombBadge(c,x,y){
   c.save();c.translate(x,y);
   oval(c,0,0,10,10,'#fff4ae');
@@ -1309,6 +1344,7 @@ function bombBadge(c,x,y){
   c.fill(spark);c.stroke(spark);c.restore();
 }
 // Preview the same adjacent row indices as the explosion queue, including empty rows.
+if(game.cfg.clock)$('rules').querySelectorAll('p')[3].append(' 高速时消除沙漏块可减速 30%，持续 2.5 秒。');
 if(game.cfg.relay&&params.get('guide')==='both')$('rules').querySelector('p').append(' 金框标出爆炸范围，细线连接相邻炸弹。三色相连时，打两端之一可逐个引爆。');
 const guide=params.get('guide');
 const guided=['range','link','both','off'].includes(guide);
@@ -1369,6 +1405,7 @@ function draw(){
       c.drawImage(sprites[b.color][1],b.col*CW+stretch,row.y-stretch,CW-2*stretch,CH+stretch);
     }else if(touching)pressure(c,b.color,b.col*CW+28,row.y,(row.y+37-touching.y)/30);
     else c.drawImage(sprites[b.color][row.y>=LIMIT-3*CH?2:+blink],b.col*CW,row.y,CW,CH);
+    if(b.clock)clockBadge(c,b.col*CW+43,row.y+17);
     if(b.bomb)bombBadge(c,b.col*CW+43,row.y+17);
     if(b.ice){
       c.save();
@@ -1475,6 +1512,13 @@ function draw(){
   }
   c.restore();
   c.lineJoin='round';c.textAlign='center';c.textBaseline='middle';
+  if(game.clockUntil>game.stats.seconds&&game.state!=='over'){
+    const left=game.clockUntil-game.stats.seconds;
+    box(c,6,5,105,28,14,'#13243bf2');
+    clockBadge(c,20,19);
+    c.fillStyle='#98ffed';c.font='bold 16px Arial, sans-serif';
+    c.fillText('减速 '+(Math.ceil(left*10)/10).toFixed(1)+'s',70,19);
+  }
   for(const t of texts){
     if(t.age<0)continue;
     const r=t.age/t.life;
@@ -1913,7 +1957,8 @@ function consume(){
         }
         break;
       }
-      case 'surge':label(game.cfg.gradual?'逐渐加速 · 坚持 6 秒':'密集波 · 坚持 6 秒',W/2,86,23,'#ffbe94',.95);break;
+      case 'clock':label('沙漏减速 · 2.5 秒',W/2,73,23,'#90ffe7',1);break;
+      case 'surge':label(game.cfg.clock?'密集波 · 坚持 6 秒':game.cfg.gradual?'逐渐加速 · 坚持 6 秒':'密集波 · 坚持 6 秒',W/2,86,23,'#ffbe94',.95);break;
       case 'rest':label('冲过密集波！',W/2,86,23,'#94ffe2',1);break;
       case 'relay':
         label(e.size===3?'三色连爆 · 瞄准两端':'双弹联动',W/2,92,24,'#ffe698',1.1);
