@@ -793,7 +793,7 @@ class GameLogic {
       this.events.push({type:'combo',value:beam.count,color:beam.color,reward,bonus,gained});
     }
   }
-  hit(row,block,chain,source,beam){
+  hit(row,block,chain,source,beam,layer){
     if(block.clock){
       this.clockPending=false;
       this.nextClock=this.stats.seconds+this.cfg.clock;
@@ -823,7 +823,7 @@ class GameLogic {
     if(source==='bomb')this.extra++;
     if(row===this.critical)this.criticalHit=source;
     this.addScore(points);
-    this.events.push({type:'hit',source,gained,speed:beam?.speed,x:(block.col+.5)*CW,y:row.y+CH/2,color:block.color,points,chain});
+    this.events.push({type:'hit',source,layer,gained,speed:beam?.speed,x:(block.col+.5)*CW,y:row.y+CH/2,color:block.color,points,chain});
   }
   thaw(row,block,beam){
     this.trace?.thawed.set(block,this.trace.ms);
@@ -860,7 +860,8 @@ class GameLogic {
         this.stats.double??=this.stats.seconds;
         if(this.stats.seconds<=60)this.stats.doubles=(this.stats.doubles||0)+1;
       }
-      this.events.push({type:'bomb',x:(col+.5)*CW,y:bomb.row.y+CH/2,depth});
+      const origin={x:(col+.5)*CW,y:bomb.row.y+CH/2};
+      this.events.push({type:'bomb',...origin,depth,from:bomb.from});
       const center=this.rows.indexOf(bomb.row);
       for(const target of this.rows.slice(Math.max(0,center-1),center+2)){
         if(target.y+CH<=0)continue;
@@ -871,8 +872,8 @@ class GameLogic {
             this.thaw(target,b,beam);
             return true;
           }
-          this.hit(target,b,0,'bomb');
-          if(b.bomb)queue.push({row:target,col:b.col,depth:depth+1});
+          this.hit(target,b,0,'bomb',null,b.bomb?depth+1:depth);
+          if(b.bomb)queue.push({row:target,col:b.col,depth:depth+1,from:origin});
           return false;
         });
       }
@@ -1483,6 +1484,35 @@ function drawPowerSweep(c){
   box(c,0,y-9,W,13,4,'#fff');
   c.restore();
 }
+// Playback uses impact coordinates only. No live tiles or collision timers are held.
+const relayDelay=depth=>Math.min(depth-1,6)*.085;
+function relayWave(c,w){
+  const tier=Math.min(w.depth,3);
+  const ink=['','#ff9765','#ffda64','#fff7bd'][tier];
+  c.save();
+  c.beginPath();c.rect(0,0,W,LIMIT-2);c.clip();
+  if(w.age<0&&w.from){
+    const t=1+w.age/.085;
+    if(t>=0){
+      const {x,y}=w.from,dx=w.x-x,dy=w.y-y;
+      c.beginPath();c.moveTo(x,y);c.lineTo(x+dx*t,y+dy*t);
+      c.strokeStyle=ink;c.lineWidth=5;c.stroke();
+      oval(c,x+dx*t,y+dy*t,7,7,'#fffefa');
+    }
+  }else if(w.age>=0){
+    const t=w.age/.32,r=10+(48+10*tier)*t;
+    c.translate(w.x,w.y);
+    c.globalAlpha=1-t;
+    c.strokeStyle=ink;c.lineWidth=2+tier;
+    c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.stroke();
+    for(let i=0;i<4*tier;i++){
+      c.rotate(Math.PI/(2*tier));
+      box(c,r+3,-2,4+tier*4,4,2,ink);
+    }
+    if(tier===3)oval(c,0,0,r*.72,r*.72,'#fff6ba55');
+  }
+  c.restore();
+}
 function draw(){
   const c=ctx;
   c.clearRect(0,0,W,H);
@@ -1516,10 +1546,17 @@ function draw(){
       const squeeze=bounce?1-.64*Math.pow((p.age-p.roll)/recoil,2):Math.min(1,.6+.4*p.age/p.roll);
       pressure(c,p.color,p.x,p.y-19,squeeze);continue;
     }
+    if(p.age<0){
+      c.globalAlpha=.68;
+      c.drawImage(sprites[p.color][3],p.x-CW/2,p.y-CH/2,CW,CH);
+      c.globalAlpha=1;
+      continue;
+    }
     const scale=1+.15*Math.min(1,(p.age+.016)/.045);
     c.drawImage(sprites[p.color][1],p.x-CW*scale/2,p.y-CH*scale/2,CW*scale,CH*scale);
   }
   for(const w of waves){
+    if(w.depth){c.globalAlpha=1;relayWave(c,w);continue}
     if(w.age<0)continue;
     c.globalAlpha=1-w.age/.32;
     c.strokeStyle=w.tint||'#ffbf63';c.lineWidth=w.local?2:5;
@@ -1586,14 +1623,33 @@ function draw(){
     c.fillStyle='#98ffed';c.font='bold 16px Arial, sans-serif';
     c.fillText('减速 '+(Math.ceil(left*10)/10).toFixed(1)+'s',70,19);
   }
+  const rescue=guide==='fear'&&texts.find(t=>t.rescue);
+  if(guide==='fear'&&game.critical&&game.rescueTime>0){
+    // Leave the warning line and the entire input rack clear.
+    const length=(W/2-8)*(motion?game.rescueTime/.6:1);
+    box(c,W/2-length,H-8,length*2,5,2,'#ff637c');
+    for(const x of [0,W-5])box(c,x,LIMIT-112,5,110,2,'#ff637c');
+  }
   for(const t of texts){
-    if(t.age<0)continue;
+    if(t.age<0||t.rescue)continue;
     const r=t.age/t.life;
     const y=t.y-(motion?r*28:0);
     c.globalAlpha=Math.min(1,(1-r)*3);
     c.font='1000 '+t.size+'px Arial, "Microsoft YaHei", sans-serif';
     c.strokeStyle='#1b1934';c.lineWidth=5;c.strokeText(t.text,t.x,y);
     c.fillStyle=t.color;c.fillText(t.text,t.x,y);
+  }
+  if(rescue){
+    const t=rescue.age/rescue.life;
+    c.globalAlpha=Math.min(1,(1-t)*4);
+    const span=motion?Math.min(1,t*6):1;
+    box(c,W/2-210*span,H-8,420*span,5,2,'#76ffcf');
+    box(c,W/2-118,51,236,70,17,'#72f5cf');
+    box(c,W/2-115,54,230,64,15,'#102c40');
+    c.fillStyle='#ffef95';c.font='900 25px sans-serif';
+    c.fillText(rescue.text,W/2,76);
+    c.fillStyle='#94ffe2';c.font='bold 18px sans-serif';
+    c.fillText(rescue.reason,W/2,103);
   }
   c.globalAlpha=1;
 }
@@ -2011,7 +2067,7 @@ function consume(){
       case 'hit':{
         if(e.source==='blast')break;
         if(jelly&&motion&&e.chain)pops.push({...e,audioEpoch:sound?audioEpoch:-1,age:0,roll:j2?15/e.speed:12/e.speed,level:COMBOS.findLastIndex(v=>e.chain>=v.min)});
-        else if(motion)pops.push({...e,age:0});
+        else if(motion)pops.push({...e,age:guide==='fear'&&e.layer?-relayDelay(e.layer):0});
         else burst(e);
         if(s3&&e.chain){
           contact();
@@ -2032,8 +2088,8 @@ function consume(){
         label(e.size===3?'三色连爆 · 瞄准两端':'双弹联动',W/2,92,24,'#ffe698',1.1);
         break;
       case 'bomb':{
-        const depth=e.depth,delay=Math.min(depth-1,6)*.085;
-        if(motion)waves.push({x:e.x,y:e.y,age:-delay});
+        const depth=e.depth,delay=relayDelay(depth);
+        if(motion)waves.push({x:e.x,y:e.y,age:-delay,from:e.from,depth:guide==='fear'?depth:0});
         if(!sounded.has(depth)&&(!s3||depth<=7)){
           sounded.add(depth);
           if(s3)chainBurst(depth,delay);
@@ -2099,6 +2155,10 @@ function consume(){
         if(e.value===3)label('冰块需要命中两次',W/2,198,23,'#b5f3ff',2.5);
         melody([523,659,784,1047]);label('Lv.0'+e.value,W/2,250,42,'#88ffdd',1.1);break;
       case 'blast':
+        if(guide==='fear'){
+          waves=waves.filter(w=>!w.depth);
+          pops=pops.filter(p=>!p.layer);
+        }
         powerSweep=motion?{age:0,rows:e.cleared}:null;
         chargeGlow=0;
         if(s3)lightning();
@@ -2113,6 +2173,11 @@ function consume(){
         texts=texts.filter(t=>t.text!=='最后机会！');
         label('极限救场！ +100',W/2,104,30,'#fff1a4',1.25);
         label(guided?(game.stats.lastSecond==='blast'?'清屏解围':e.explosion?'爆破解围':'光束解围'):'LAST SECOND!',W/2,136,19,'#94ffe2',1.25);
+        if(guide==='fear'){
+          texts.at(-2).rescue=true;
+          texts.at(-2).reason=texts.at(-1).text;
+          texts.at(-1).rescue=true;
+        }
         if(!clearing)melody([659,880,988,1319],.12,.075,.1);
         break;
       case 'over':
