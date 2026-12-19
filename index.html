@@ -1523,7 +1523,7 @@ let lastPop=-1,lastGem=-1;
 let audioEpoch=0,lastContact=-1,lastAccent=-1,lastTone=-1;
 function hush(){
   audioEpoch++;
-  lastContact=lastAccent=lastTone=-1;
+  lastContact=lastAccent=lastTone=-1;gelIndex=0;
   if(!sfx&&!params.has('debug'))return;
   for(const o of voices){o.disconnect();o.stop()}
   voices.clear();lastPop=lastGem=-1;
@@ -1584,31 +1584,63 @@ function contact(){
   lastContact=audio.currentTime;
   air(lastContact,1400,820,.045,.046);
 }
+// A thin shell and several damped droplets, mixed into one voice per release.
+// Keep the variation independent of the board RNG and cache by sample rate.
+const gelBank=[];
+let gelIndex=0;
+function gelPop(t,size){
+  if(!master||voices.size>=14)return;
+  const rate=audio.sampleRate,variant=gelIndex++%5,key=size*5+variant;
+  if(gelBank[key]?.sampleRate!==rate){
+    const buffer=audio.createBuffer(1,Math.ceil(rate*[.066,.115,.21,.26][size]),rate);
+    const data=buffer.getChannelData(0);
+    let seed=157+key*89431;
+    const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+    const count=[2,4,9,12][size];
+    for(let k=0;k<count;k++){
+      const start=k?Math.floor(rate*(.005+.017*(k-1)+.008*random())):0;
+      const freq=(k?720+random()*1300:446+random()*241)/(1+.08*size);
+      const amp=k ? .047*Math.exp(-.105*k) : .079+.008*size;
+      const decay=k ? .006+.004*random() : .008+.002*size;
+      let phase=0,low=0;
+      for(let i=start;i<data.length;i++){
+        const x=(i-start)/rate;
+        if(x>7*decay)break;
+        const noise=random()*2-1;
+        low+=(noise-low)*(1-Math.exp(-18000/rate));
+        phase+=2*Math.PI*freq*(1.47-.76*Math.exp(-x/.006))/rate;
+        const env=amp*Math.min(1,x/.0007)*Math.exp(-x/decay);
+        data[i]+=env*(Math.sin(phase)+.14*Math.sin(phase*2.18)+.62*low);
+      }
+    }
+    gelBank[key]=buffer;
+  }
+  const o=audio.createBufferSource();
+  o.buffer=gelBank[key];
+  o.connect(master);voices.add(o);peakVoices=Math.max(peakVoices,voices.size);
+  o.onended=()=>{voices.delete(o);o.disconnect()};
+  o.start(t);
+}
 function playBeat(chain,accent){
   if(!audio||!sound)return;
   const t=audio.currentTime;
   if(accent&&t-lastAccent>=.09){
-    lastAccent=t;
-    const root=accent>=15?784:accent>=10?659:accent>=7?587:523;
-    note(root,root,t,.154,.065,'sine',true,.002);
-    note(root*1.5,root*1.5,t+.035,.18,.053,'sine',true,.002);
-    if(accent>=10)note(root*2,root*2,t+.071,.193,.037,'sine',true,.002);
+    lastAccent=lastPop=t;
+    const big=accent>=10;
+    gelPop(t,accent>=15?3:big?2:1);
+    const root=accent>=15?784:big?659:accent>=7?587:523;
+    note(root,root,t+.009,big ? .25:.14,.055,'sine',true,.002);
+    note(root*1.5,root*1.5,t+.024,big ? .26:.16,.042,'sine',true,.002);
+    if(big)note(root*2,root*2,t+.094,.28,.038,'sine',true,.002);
+    return;
   }
   if(!chain||t-lastPop<.045)return;
   lastPop=t;
-  // Keep the crack on quick hits. Leave room between sustained pitches.
-  const f=ladder[Math.min(chain,ladder.length)-1];
-  const level=chain>=7 ? .78 : 1;
-  const short=accent||t-lastTone<.108||t-lastAccent<.1;
-  air(t,4300,1650,.039,(short ? .19 : .148)*level);
-  if(short){
-    note(560,1190,t,.028,.052*level,'sine',false,.001);
-    return;
-  }
-  note(f*.72,f*1.14,t,.043,.074*level,'sine',false,.001);
+  gelPop(t,0);
+  if(t-lastTone<.108||t-lastAccent<.1)return;
   lastTone=t;
-  note(f,f,t+.006,.115,.065*level,'sine',true,.002);
-  if(chain<7&&chain%3===1)note(f*2.02,f*2,t+.009,.065,.021,'sine',false,.001);
+  const f=ladder[Math.min(chain,ladder.length)-1];
+  note(f,f,t+.006,.102,chain>=7 ? .028 : .044,'sine',true,.002);
 }
 function lightning(){
   // Retire delayed squeeze sounds while keeping their visual releases.
