@@ -1520,10 +1520,10 @@ if(params.has('debug')){
 const voices=new Set();
 let lastPop=-1,lastGem=-1;
 // Clear pending visual cues too when muting, pausing or leaving a round.
-let audioEpoch=0,lastContact=-1,lastAccent=-1,lastTone=-1;
+let audioEpoch=0,lastContact=-1,lastAccent=-1,lastTone=-1,lastLaunch=-1;
 function hush(){
   audioEpoch++;
-  lastContact=lastAccent=lastTone=-1;gelIndex=0;
+  lastContact=lastAccent=lastTone=lastLaunch=-1;gelIndex=0;
   if(!sfx&&!params.has('debug'))return;
   for(const o of voices){o.disconnect();o.stop()}
   voices.clear();lastPop=lastGem=-1;
@@ -1588,19 +1588,19 @@ function contact(){
 // Keep the variation independent of the board RNG and cache by sample rate.
 const gelBank=[];
 let gelIndex=0;
-function gelPop(t,size){
+function gelPop(t,size,compact=false){
   if(!master||voices.size>=14)return;
-  const rate=audio.sampleRate,variant=gelIndex++%5,key=size*5+variant;
+  const rate=audio.sampleRate,variant=gelIndex++%5,key=(compact?4:size)*5+variant;
   if(gelBank[key]?.sampleRate!==rate){
     const buffer=audio.createBuffer(1,Math.ceil(rate*[.066,.115,.21,.26][size]),rate);
     const data=buffer.getChannelData(0);
-    let seed=157+key*89431;
+    let seed=157+(size*5+variant)*89431;
     const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
-    const count=[2,4,9,12][size];
+    const count=compact?1:[2,4,9,12][size];
     for(let k=0;k<count;k++){
       const start=k?Math.floor(rate*(.005+.017*(k-1)+.008*random())):0;
       const freq=(k?720+random()*1300:446+random()*241)/(1+.08*size);
-      const amp=k ? .047*Math.exp(-.105*k) : .079+.008*size;
+      const amp=k ? .047*Math.exp(-.105*k) : compact ? .064 : .079+.008*size;
       const decay=k ? .006+.004*random() : .008+.002*size;
       let phase=0,low=0;
       for(let i=start;i<data.length;i++){
@@ -1636,8 +1636,10 @@ function playBeat(chain,accent){
   }
   if(!chain||t-lastPop<.045)return;
   lastPop=t;
-  gelPop(t,0);
-  if(t-lastTone<.108||t-lastAccent<.1)return;
+  // Between melodic beats keep only the shell, without the trailing droplet.
+  const compact=t-lastTone<.108||t-lastAccent<.1;
+  gelPop(t,0,compact);
+  if(compact)return;
   lastTone=t;
   const f=ladder[Math.min(chain,ladder.length)-1];
   note(f,f,t+.006,.102,chain>=7 ? .028 : .044,'sine',true,.002);
@@ -1827,8 +1829,14 @@ function consume(){
           try{navigator.vibrate?.(9)}catch{}
         }
         if(s3&&audio){
-          air(audio.currentTime,900,4200,.139,.105);
-          note(hz*1.65,hz*3,audio.currentTime,.099,.038);
+          const t=audio.currentTime;
+          air(t,900,4200,.139,.091);
+          note(hz*1.65,hz*3,t,.099,.034);
+          // One elastic attack for a volley, even with simultaneous taps.
+          if(t-lastLaunch>=.095){
+            lastLaunch=t;
+            note(330+hz*.22,480+hz*.38,t,.084,.064,'sine',false,.002);
+          }
         }else if(s2&&audio){
           note(880,430,audio.currentTime,.043,.074,'grain');
           note(hz*.71,hz*2,audio.currentTime+.01,.143,.119,'triangle');
