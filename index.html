@@ -93,6 +93,30 @@ kbd{display:inline-block;border:.4cqw solid #24565c;border-radius:1.2cqw;padding
 @media(max-aspect-ratio: 6/5){.left{left:-3%;top:13%}.right{right:-3%;bottom:12%}.mascot{width:21vw}}
 @media(max-aspect-ratio: 9/10){.mascot,.confetti{display:none}}
 @media(max-aspect-ratio: 1/2){.machine{width:97vw}}
+/* Use the visible phone viewport. Reserve the lower shell shadow above the home indicator. */
+@supports (height:100dvh) and (width:1cqw){
+@media (orientation:portrait) and (max-width:600px){
+  main{
+    --top:calc(env(safe-area-inset-top,0px) + 9px);
+    --bottom:calc(env(safe-area-inset-bottom,0px) + 19px);
+    --room:calc(100dvh - var(--top) - var(--bottom));
+    padding-block:var(--top) var(--bottom);
+  }
+  .machine{width:min(97vw,var(--room) / 1.57);margin:0}
+  .shell{
+    --extra:clamp(0px,var(--room) - 157cqw,37cqw);
+    height:min(var(--room),194cqw);
+    display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+  }
+  header{height:calc(14cqw + var(--extra) * .08)}
+  .round{width:calc(8.2cqw + var(--extra) * .05)}
+  .screen{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr)}
+  .hud{height:calc(11.9cqw + var(--extra) * .06)}
+  #board{height:100%;aspect-ratio:auto}
+  .power{height:calc(8cqw + var(--extra) * .08)}
+  .key{height:calc(13.8cqw + var(--extra) * .07)}
+}
+}
 @media(pointer:coarse){kbd{font-size:0;border:0;box-shadow:none}kbd::after{content:"点击";font:800 3cqw sans-serif}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 #panel.summary{gap:3cqw}
